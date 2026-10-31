@@ -9,3 +9,6 @@ software-solution/ml/data/full/
 software-solution/ml/data/tmp/
 *.log
 *.7z
+
+# Latex build files
+build/
