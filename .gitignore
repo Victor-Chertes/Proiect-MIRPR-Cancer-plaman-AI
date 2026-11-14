@@ -10,3 +10,6 @@ software-solution/ml/data/tmp/
 *.log
 *.7z
 software-solution/ml/weights/
+
+# Latex build files
+build/
