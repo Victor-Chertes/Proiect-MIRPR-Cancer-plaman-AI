@@ -1,0 +1,225 @@
+{
+  "features": [
+    "volume_ml",
+    "diameter_mm",
+    "compactness",
+    "hu_mean",
+    "hu_std",
+    "solid_fraction",
+    "ground_glass_fraction",
+    "surface_cm2",
+    "sphericity",
+    "elongation",
+    "flatness",
+    "hu_p10",
+    "hu_p50",
+    "hu_p90",
+    "hu_skewness",
+    "hu_kurtosis",
+    "hu_entropy",
+    "glcm_contrast",
+    "glcm_dissimilarity",
+    "glcm_homogeneity",
+    "glcm_energy",
+    "glcm_entropy",
+    "glcm_correlation",
+    "ring_hu_mean",
+    "ring_hu_std",
+    "ring_solid_fraction",
+    "margin_gradient",
+    "margin_gradient_std",
+    "age",
+    "sex_m"
+  ],
+  "test": {
+    "egfr": {
+      "auc": 0.546583850931677,
+      "auc_ci95": [
+        0.2344395061728395,
+        0.8571428571428571
+      ],
+      "accuracy": 0.6,
+      "balanced_accuracy": 0.5900621118012422,
+      "sensitivity": 0.5714285714285714,
+      "specificity": 0.6086956521739131,
+      "f1": 0.4,
+      "brier": 0.2350844380889279,
+      "threshold": 0.4002612300432434,
+      "patients": 30,
+      "positives": 7
+    },
+    "kras": {
+      "auc": 0.5,
+      "auc_ci95": [
+        0.5,
+        0.5
+      ],
+      "accuracy": 0.7241379310344828,
+      "balanced_accuracy": 0.5,
+      "sensitivity": 0.0,
+      "specificity": 1.0,
+      "f1": 0.0,
+      "brier": 0.25,
+      "threshold": 1.0,
+      "patients": 29,
+      "positives": 8
+    }
+  },
+  "repeated_cv": {
+    "egfr": {
+      "auc_mean": 0.5947430830039526,
+      "auc_std": 0.12480385822302151,
+      "folds": 25,
+      "aucs": [
+        0.5579710144927537,
+        0.7681159420289855,
+        0.37121212121212116,
+        0.3787878787878788,
+        0.7499999999999999,
+        0.6086956521739131,
+        0.4347826086956522,
+        0.6893939393939393,
+        0.5378787878787878,
+        0.7803030303030303,
+        0.7101449275362319,
+        0.7536231884057971,
+        0.5833333333333333,
+        0.5378787878787878,
+        0.5227272727272727,
+        0.6956521739130435,
+        0.4782608695652174,
+        0.553030303030303,
+        0.6818181818181819,
+        0.4772727272727273,
+        0.37681159420289856,
+        0.6739130434782609,
+        0.5833333333333334,
+        0.7121212121212122,
+        0.6515151515151515
+      ]
+    },
+    "kras": {
+      "auc_mean": 0.43705627705627703,
+      "auc_std": 0.10401718215096703,
+      "folds": 25,
+      "aucs": [
+        0.5,
+        0.34013605442176875,
+        0.5,
+        0.5,
+        0.5,
+        0.4965986394557823,
+        0.41496598639455784,
+        0.3605442176870748,
+        0.5,
+        0.5,
+        0.36734693877551017,
+        0.5170068027210883,
+        0.3877551020408163,
+        0.5,
+        0.5,
+        0.3945578231292517,
+        0.5,
+        0.5,
+        0.08843537414965988,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.3469387755102041,
+        0.21212121212121215
+      ]
+    }
+  },
+  "hyperparameters": {
+    "egfr": {
+      "clf__C": 1.0
+    },
+    "kras": {
+      "clf__C": 0.05
+    }
+  },
+  "cost": {
+    "egfr": {
+      "search_and_fit_s": 0.10574330000235932,
+      "predict_ms_per_patient": 0.014133999999709582,
+      "model_bytes": 2046
+    },
+    "kras": {
+      "search_and_fit_s": 0.0942499000011594,
+      "predict_ms_per_patient": 0.012755172403934733,
+      "model_bytes": 2046
+    }
+  },
+  "selected": {
+    "egfr": {
+      "test_model": [
+        "volume_ml",
+        "diameter_mm",
+        "sphericity",
+        "flatness",
+        "hu_p50",
+        "hu_p90",
+        "hu_entropy",
+        "glcm_contrast",
+        "glcm_entropy",
+        "margin_gradient",
+        "margin_gradient_std",
+        "sex_m"
+      ],
+      "cv_frequency": {
+        "margin_gradient_std": 1.0,
+        "elongation": 0.76,
+        "hu_p90": 0.76,
+        "sex_m": 0.68,
+        "diameter_mm": 0.64,
+        "volume_ml": 0.6,
+        "age": 0.6,
+        "flatness": 0.44,
+        "sphericity": 0.4,
+        "hu_p50": 0.4,
+        "glcm_correlation": 0.4,
+        "ring_solid_fraction": 0.4,
+        "compactness": 0.36,
+        "ring_hu_std": 0.32,
+        "glcm_energy": 0.32,
+        "glcm_entropy": 0.32,
+        "surface_cm2": 0.24,
+        "hu_entropy": 0.2,
+        "hu_kurtosis": 0.16,
+        "ground_glass_fraction": 0.16,
+        "glcm_contrast": 0.12,
+        "hu_std": 0.12,
+        "margin_gradient": 0.12,
+        "hu_skewness": 0.08,
+        "hu_p10": 0.04,
+        "ring_hu_mean": 0.04
+      }
+    },
+    "kras": {
+      "test_model": [],
+      "cv_frequency": {
+        "flatness": 0.44,
+        "ring_hu_std": 0.44,
+        "volume_ml": 0.36,
+        "glcm_contrast": 0.32,
+        "glcm_energy": 0.28,
+        "sex_m": 0.28,
+        "age": 0.24,
+        "glcm_correlation": 0.2,
+        "ring_solid_fraction": 0.16,
+        "sphericity": 0.12,
+        "margin_gradient": 0.12,
+        "elongation": 0.12,
+        "hu_skewness": 0.12,
+        "ground_glass_fraction": 0.12,
+        "ring_hu_mean": 0.08,
+        "hu_p50": 0.08,
+        "hu_kurtosis": 0.04,
+        "hu_entropy": 0.04,
+        "diameter_mm": 0.04,
+        "hu_p90": 0.04
+      }
+    }
+  }
+}

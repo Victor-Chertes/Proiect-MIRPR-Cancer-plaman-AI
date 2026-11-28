@@ -1,0 +1,17 @@
+{
+  "run": "v1+margin",
+  "criterion": "EGFR AUC, 5 x 5 repeated CV",
+  "features": [
+    "volume_ml",
+    "diameter_mm",
+    "compactness",
+    "hu_mean",
+    "hu_std",
+    "solid_fraction",
+    "ground_glass_fraction",
+    "margin_gradient",
+    "margin_gradient_std",
+    "age",
+    "sex_m"
+  ]
+}
