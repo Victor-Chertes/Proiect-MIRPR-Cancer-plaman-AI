@@ -765,6 +765,61 @@ Cu 28 de trăsături și doar 116 pacienți de antrenare, riscul de supra-antren
 
 **Concluzie.** Mergem mai departe cu `v1+margin`: cele 7 trăsături V1, cele 2 trăsături de margine, vârsta și sexul, adică 11 intrări (salvate în `results/stage4/selected_features.json`).
 
+## Îmbunătățirea 2: clasificatori, ansambluri și echilibrarea claselor
+
+**Ce am făcut.** Pe cele 11 intrări alese la îmbunătățirea 1 am înlocuit doar clasificatorul. Restul protocolului a rămas identic (`stage4_models.py`). Doar 21% dintre pacienți sunt EGFR+, de aceea am comparat și două moduri de echilibrare a claselor:
+
+- `lr`: regresie logistică cu ponderi de clasă echilibrate (referința, identică cu `v1+margin`), *C* ∈ {0.01, 0.1, 0.5, 1, 10};
+
+- `lr_smote`: regresie logistică antrenată pe date suprasampleate cu SMOTE în locul ponderilor de clasă, *k* ∈ {3, 5} vecini. SMOTE se aplică doar în fold-urile de antrenare, niciodată pe validare sau test;
+
+- `bagging_lr` (bagging): 50 de regresii logistice pe eșantioane bootstrap de 80%, *C* ∈ {0.1, 0.5, 1};
+
+- `rf` (bagging de arbori): pădure aleatoare cu 300 de arbori, adâncime ∈ {2, 3, 5}, minimum {3, 5, 10} pacienți pe frunză;
+
+- `gb` (boosting): gradient boosting cu arbori de adâncime {1, 2}, rată de învățare {0.03, 0.1}, {50, 150} arbori, subeșantionare 0.8;
+
+- `voting`: media probabilităților lr + rf + gb;
+
+- `stacking`: lr, rf (100 de arbori) și gb ca modele de bază, cu o regresie logistică peste predicțiile lor out-of-fold (validare internă în 3 fold-uri).
+
+<div id="tab:s4_models">
+
+| **Model**      | **EGFR CV 5×5**   | **EGFR test \[IÎ 95%\]** | **Sens.** | **Spec.** | **F1** | **Brier** | **KRAS CV** | **Dimensiune** | **Predicție** |
+|:---------------|:-----------------:|:------------------------:|:---------:|:---------:|:------:|:---------:|:-----------:|:--------------:|:-------------:|
+| **`lr`**       | **0.685 ± 0.093** |   0.60 \[0.26, 0.93\]    |   0.57    |   0.74    |  0.47  |   0.223   |    0.358    |     1.4 KB     |    0.01 ms    |
+| `lr_smote`     |   0.681 ± 0.087   |   0.62 \[0.26, 0.97\]    |   0.57    |   0.83    |  0.53  |   0.212   |    0.381    |     4.8 KB     |    0.01 ms    |
+| `bagging_lr`   |   0.674 ± 0.099   |   0.65 \[0.31, 0.93\]    |   0.71    |   0.57    |  0.45  |   0.206   |    0.381    |     47 KB      |    0.84 ms    |
+| `voting`       |   0.662 ± 0.097   |   0.59 \[0.22, 0.94\]    |   0.57    |   0.57    |  0.38  |   0.188   |    0.359    |     392 KB     |    0.93 ms    |
+| `gb`           |   0.635 ± 0.094   |   0.47 \[0.17, 0.78\]    |   0.57    |   0.52    |  0.36  |   0.214   |    0.371    |     120 KB     |    0.01 ms    |
+| `rf`           |   0.627 ± 0.116   |   0.52 \[0.16, 0.86\]    |   0.57    |   0.43    |  0.33  |   0.225   |    0.405    |     350 KB     |    0.96 ms    |
+| `stacking`     |   0.517 ± 0.165   |   0.42 \[0.06, 0.80\]    |   0.86    |   0.00    |  0.33  |   0.183   |    0.619    |     173 KB     |    0.30 ms    |
+
+Îmbunătățirea 2: aceleași 11 intrări, clasificatori diferiți. Dimensiunea este a modelului EGFR serializat, predicția este timpul pe pacient (fără extragerea trăsăturilor, 0.14 s).
+
+</div>
+
+<figure id="fig:s4_models">
+<img src="figures/stage4_models.png" />
+<figcaption>Îmbunătățirea 2: AUC pe fold-uri (cutie), media CV (romb) și AUC pe test (cerc); linia verde este V1 din etapa 3</figcaption>
+</figure>
+
+**Rezultate:**
+
+- **Niciun ansamblu nu depășește regresia logistică.** Modelele liniare (lr, lr_smote, bagging_lr) au CV 0.67–0.69, iar modelele cu arbori sunt mai slabe (0.63–0.64). Cu 116 pacienți și o relație aproape monotonă între trăsături și mutație (tumoră mai mică și mai puțin solidă înseamnă mai probabil EGFR+), arborii nu au interacțiuni utile de învățat și doar adaugă varianță.
+
+- **Stacking-ul supra-antrenează** (CV 0.52 ± 0.17): meta-modelul are prea puține predicții out-of-fold (aproximativ 30 pe fold intern) ca să învețe ponderi stabile. AUC-ul său de 0.62 la KRAS este singurul peste 0.5 din tot proiectul, dar nu se confirmă pe test (0.44), deci îl considerăm zgomot.
+
+- **SMOTE** dă practic același AUC ca ponderile de clasă (0.681 față de 0.685, sub deviația între fold-uri), dar pe test are specificitatea mai bună (0.83 față de 0.74), F1 0.53 și un Brier mai mic. Diferența vine din pragul Youden, nu din ordonarea pacienților.
+
+- Ansamblurile au Brier mai mic (0.18–0.21), adică probabilități mai bine calibrate (mai apropiate de prevalența de 21%), dar asta nu le face mai bune la separarea pacienților.
+
+**Dimensiune și viteză.** Regresia logistică are 1.4 KB și 0.01 ms pe pacient. Pădurea aleatoare și ansamblul voting au 350–390 KB (de 250 de ori mai mari) și sunt de 70 de ori mai lente la predicție. În toate cazurile, timpul total rămâne dominat de extragerea trăsăturilor (0.14 s).
+
+**Transparență.** Regresia logistică și varianta cu SMOTE se explică direct prin cei 11 coeficienți. Bagging-ul este media a 50 de modele liniare, deci tot liniar, dar coeficienții nu mai sunt expuși direct. Pădurea, boosting-ul, voting-ul și stacking-ul pot fi explicate doar indirect, prin SHAP sau importanța prin permutare.
+
+**Concluzie.** Păstrăm regresia logistică (`lr`): este cea mai bună în CV, cea mai mică, cea mai rapidă și cea mai transparentă. Îmbunătățirea 2 confirmă că, pe acest set, limitarea vine din date, nu din clasificator.
+
 # Concluzii și posibile îmbunătățiri
 
 Am construit un flux complet de la datele publice brute (DICOM) la modele antrenate: selecția a 119 pacienți din NSCLC Radiogenomics, conversia și decuparea tumorilor în NIfTI, analiza exploratorie și trei variante de modele cu abordări diferite. Pe acest set mic, modelul simplu cu 7 trăsături interpretabile este cel mai bun pentru EGFR (AUC 0.72), iar CNN-ul 3D antrenat de la zero, deși cel mai flexibil, suferă cel mai mult din cauza numărului mic de exemple. Niciun rezultat nu este încă semnificativ statistic.
