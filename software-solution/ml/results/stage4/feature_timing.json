@@ -1,0 +1,6 @@
+{
+  "patients": 146,
+  "seconds_per_patient_mean": 0.14467296917801795,
+  "seconds_per_patient_max": 0.28547380000236444,
+  "features": 28
+}

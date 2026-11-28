@@ -673,6 +673,153 @@ Rezultatele noastre sunt sub cele publicate. Cauzele principale:
 
 Pe test, toate intervalele de încredere 95% includ 0.5, iar pentru V1 EGFR intervalul este \[0.27, 0.92\]: cu 7 pozitivi, testul nu poate separa statistic modelele. Validarea încrucișată $5\times5$ este mai stabilă (deviație $\approx 0.10$–0.14 între fold-uri) și susține concluzia principală: un semnal modest pentru EGFR (V1, AUC 0.64), în principal din compoziția tumorii, și niciun semnal fiabil pentru KRAS. Creșterea setului cu 27 de pacienți (+23%) a îmbunătățit V1 pentru EGFR, dar nu a schimbat calitativ rezultatele; o creștere reală ar necesita sute de pacienți sau date multi-centrice.
 
+# Îmbunătățirea algoritmului inteligent (etapa 4)
+
+În etapa 3, cel mai bun model a fost V1: 7 trăsături ale tumorii (volum, diametru, compactitate, densitate medie și deviația ei, fracția solidă și fracția de sticlă mată) împreună cu vârsta și sexul, clasificate cu regresie logistică. Pentru EGFR, V1 are AUC 0.64 în validarea încrucișată și 0.60 pe test. Este și cel mai rapid și mai ușor de explicat model, deci el va fi integrat în aplicație. De aceea, în etapa 4 am îmbunătățit doar acest model, pe trei direcții, câte una pentru fiecare membru al echipei:
+
+1.  **trăsături și reducerea dimensiunii** (`stage4.py`): 21 de trăsături noi, comparate cu selecție L1, selecție prin informație mutuală și PCA;
+
+2.  **clasificatori, ansambluri și echilibrarea claselor** (`stage4_models.py`);
+
+3.  **augmentarea datelor și alegerea modelului final** (`stage4_augment.py`, `stage4_final.py`).
+
+Fiecare îmbunătățire pornește de la rezultatul celei anterioare. Codul se află în `software-solution/ml/`, iar rezultatele în `results/stage4/`.
+
+## Metodologie comună
+
+**Împărțirea datelor.** Folosim setul complet din etapa 3 (146 de pacienți) și exact aceeași împărțire: test fix de 20% (30 de pacienți, 7 EGFR+, 8 KRAS+), stratificat după EGFR, KRAS și sursa măștii (`random_state=42`). Restul de 116 pacienți formează setul de antrenare. Hiperparametrii se aleg prin validare încrucișată stratificată în 5 fold-uri doar pe antrenare (criteriu AUC). Pragul de decizie se alege tot pe antrenare, prin indicele Youden pe predicțiile out-of-fold. Testul nu intervine în nicio alegere.
+
+**Metrici.** Ca în etapa 3: AUC (metrica principală) cu interval de încredere 95% prin bootstrap, acuratețe, sensibilitate, specificitate, F1 și scor Brier. Cu doar 7 pozitivi, testul este foarte zgomotos (intervale de încredere de lățime ≈ 0.65), așa că **comparăm variantele după AUC-ul mediu din validarea încrucișată repetată 5×5** pe tot setul, cu hiperparametrii re-aleși în fiecare fold. Același protocol, rulat pe trăsăturile V1, reproduce exact rezultatele din etapa 3 (CV 0.642, test 0.602), deci diferențele de mai jos provin doar din îmbunătățiri.
+
+**Criterii de analiză.** Pentru fiecare model raportăm:
+
+- performanța (metricile de mai sus);
+
+- dimensiunea și viteza: numărul de intrări, dimensiunea modelului serializat, timpul de antrenare și de predicție, plus timpul de extragere a trăsăturilor;
+
+- transparența: cât de direct se poate citi decizia (coeficienți, trăsături selectate, contribuții SHAP).
+
+## Îmbunătățirea 1: trăsături noi și reducerea dimensiunii
+
+**Ce am făcut.** Funcția de extragere a trăsăturilor din etapa 3 a fost extinsă de la 7 la 28 de trăsături, toate calculate pe decupajul izotrop de 1 mm, în interiorul măștii tumorii:
+
+- **formă** (4): suprafața, sfericitatea, alungirea și aplatizarea (din axele principale ale tumorii);
+
+- **intensitate** (6): percentilele 10, 50 și 90 ale densității (HU), asimetria, aplatizarea distribuției și entropia histogramei;
+
+- **textură** (6): matrice de co-ocurență 3D (GLCM, 13 direcții, 16 niveluri de gri): contrast, disimilaritate, omogenitate, energie, entropie și corelație;
+
+- **zona peritumorală** (3): densitatea medie, deviația și fracția solidă într-un inel de 5 mm în jurul tumorii;
+
+- **marginea tumorii** (2): media și deviația gradientului de densitate pe conturul tumorii, adică cât de netă este granița dintre tumoră și plămân.
+
+Extragerea durează 0.14 s pe pacient (maxim 0.29 s), pe CPU.
+
+Cu 28 de trăsături și doar 116 pacienți de antrenare, riscul de supra-antrenare este mare. Am comparat deci mai multe metode de reducere a dimensiunii, toate cu hiperparametrii aleși prin validare încrucișată internă:
+
+- `ext_l2`: toate trăsăturile, regresie logistică L2, *C* ∈ {0.01, 0.1, 0.5, 1, 10};
+
+- `ext_l1`: regresie logistică L1, care face selecție de trăsături, *C* ∈ {0.05, 0.1, 0.2, 0.5, 1};
+
+- `ext_mi`: cele mai bune *k* ∈ {3, 5, 8, 12} trăsături după informația mutuală, apoi regresie logistică, *C* ∈ {0.1, 1};
+
+- `ext_pca`: PCA cu {3, 5, 8, 12} componente, apoi regresie logistică, *C* ∈ {0.1, 1};
+
+- `v1+grup`: selecție pe baza cunoștințelor din domeniu, adăugând la V1 câte un singur grup de trăsături noi.
+
+<div id="tab:s4_features">
+
+| **Variantă**              | **Intrări** | **EGFR CV 5×5**       | **EGFR test \[IÎ 95%\]** | **Sens.** | **Spec.** | **KRAS CV** |
+|:--------------------------|:-----------:|:---------------------:|:------------------------:|:---------:|:---------:|:-----------:|
+| V1 etapa 3 (`base7`)      |      9      |   0.642 ± 0.126       |   0.60 \[0.27, 0.92\]    |   0.57    |   0.61    |    0.392    |
+| `ext_l2`                  |     30      |   0.596 ± 0.134       |   0.49 \[0.19, 0.79\]    |   0.57    |   0.39    |    0.395    |
+| `ext_l1`                  |     30      |   0.595 ± 0.125       |   0.55 \[0.23, 0.86\]    |   0.57    |   0.61    |    0.437    |
+| `ext_mi`                  |     30      |   0.559 ± 0.135       |   0.63 \[0.25, 0.96\]    |   0.57    |   0.87    |    0.382    |
+| `ext_pca`                 |     30      |   0.586 ± 0.144       |   0.59 \[0.21, 0.95\]    |   0.43    |   0.91    |    0.409    |
+| `v1+shape`                |     13      |   0.625 ± 0.137       |   0.56 \[0.23, 0.86\]    |   0.57    |   0.74    |    0.405    |
+| `v1+intensity`            |     15      |   0.637 ± 0.125       |   0.53 \[0.24, 0.80\]    |   0.57    |   0.70    |    0.388    |
+| `v1+texture`              |     15      |   0.602 ± 0.114       |   0.54 \[0.23, 0.84\]    |   0.57    |   0.30    |    0.380    |
+| `v1+peritumoral`          |     12      |   0.604 ± 0.134       |   0.60 \[0.27, 0.90\]    |   0.57    |   0.35    |    0.452    |
+| **`v1+margin`**           |     11      | **0.685 ± 0.093**     |   0.60 \[0.26, 0.93\]    |   0.57    |   0.74    |    0.358    |
+
+Îmbunătățirea 1: AUC în validarea încrucișată repetată (medie ± deviație pe 25 de fold-uri) și pe test (30 de pacienți, 7 EGFR+). Intrările includ vârsta și sexul.
+
+</div>
+
+<figure id="fig:s4_features">
+<img src="figures/stage4_features.png" />
+<figcaption>Îmbunătățirea 1: distribuția AUC pe cele 25 de fold-uri (cutie), media (romb) și AUC pe test (cerc); linia verde este V1 din etapa 3</figcaption>
+</figure>
+
+**Rezultate:**
+
+- Toate cele 28 de trăsături împreună **scad** performanța (CV 0.56–0.60 față de 0.64), indiferent de metoda de reducere a dimensiunii. Cu 116 pacienți, fiecare trăsătură în plus adaugă mai mult zgomot decât informație. Nici L1, nici informația mutuală nu aleg stabil aceleași trăsături între fold-uri (de exemplu, informația mutuală alege omogenitatea GLCM în 76% din fold-uri și marginea în 52%).
+
+- Adăugarea unui singur grup arată că doar **marginea tumorii** aduce informație nouă: AUC CV crește de la 0.642 la **0.685**, iar deviația între fold-uri scade de la 0.126 la 0.093. Pe test, AUC rămâne 0.60, dar specificitatea crește de la 0.61 la 0.74 (acuratețe 0.70 față de 0.60, F1 0.47 față de 0.40, Brier 0.223 față de 0.232). Deviația gradientului de pe margine este și singura trăsătură aleasă de L1 în 100% din fold-uri.
+
+- Textura și zona peritumorală nu ajută la EGFR. Zona peritumorală este singura care ridică ușor KRAS (0.45), dar tot sub nivelul întâmplător.
+
+**Dimensiune și viteză.** Modelul ales are 11 coeficienți (1.4 KB serializat). Predicția durează sub 0.02 ms pe pacient, iar timpul total este dominat de extragerea trăsăturilor (0.14 s). PCA și informația mutuală cresc doar timpul de antrenare (până la 1.6 s cu căutarea hiperparametrilor).
+
+**Transparență.** Modelul rămâne o regresie logistică, deci fiecare coeficient se citește direct. Pentru EGFR (*C* = 10, prag 0.55), coeficienții trăsăturilor corelate (volum și diametru, densitate și fracție solidă) trebuie citiți împreună. Cei mai mari în valoare absolută sunt volumul (−6.1, compensat parțial de diametru, +2.0), fracția solidă (−1.9) și deviația gradientului de pe margine (−1.2). Tumorile mai mici, mai puțin solide și cu o margine uniformă sunt deci asociate cu EGFR mutant, profilul adenocarcinomului cu componentă de sticlă mată descris în literatură. Variantele cu PCA pierd această interpretare, deoarece componentele amestecă toate trăsăturile.
+
+**Concluzie.** Mergem mai departe cu `v1+margin`: cele 7 trăsături V1, cele 2 trăsături de margine, vârsta și sexul, adică 11 intrări (salvate în `results/stage4/selected_features.json`).
+
+## Îmbunătățirea 2: clasificatori, ansambluri și echilibrarea claselor
+
+**Ce am făcut.** Pe cele 11 intrări alese la îmbunătățirea 1 am înlocuit doar clasificatorul. Restul protocolului a rămas identic (`stage4_models.py`). Doar 21% dintre pacienți sunt EGFR+, de aceea am comparat și două moduri de echilibrare a claselor:
+
+- `lr`: regresie logistică cu ponderi de clasă echilibrate (referința, identică cu `v1+margin`), *C* ∈ {0.01, 0.1, 0.5, 1, 10};
+
+- `lr_smote`: regresie logistică antrenată pe date suprasampleate cu SMOTE în locul ponderilor de clasă, *k* ∈ {3, 5} vecini. SMOTE se aplică doar în fold-urile de antrenare, niciodată pe validare sau test;
+
+- `bagging_lr` (bagging): 50 de regresii logistice pe eșantioane bootstrap de 80%, *C* ∈ {0.1, 0.5, 1};
+
+- `rf` (bagging de arbori): pădure aleatoare cu 300 de arbori, adâncime ∈ {2, 3, 5}, minimum {3, 5, 10} pacienți pe frunză;
+
+- `gb` (boosting): gradient boosting cu arbori de adâncime {1, 2}, rată de învățare {0.03, 0.1}, {50, 150} arbori, subeșantionare 0.8;
+
+- `voting`: media probabilităților lr + rf + gb;
+
+- `stacking`: lr, rf (100 de arbori) și gb ca modele de bază, cu o regresie logistică peste predicțiile lor out-of-fold (validare internă în 3 fold-uri).
+
+<div id="tab:s4_models">
+
+| **Model**      | **EGFR CV 5×5**   | **EGFR test \[IÎ 95%\]** | **Sens.** | **Spec.** | **F1** | **Brier** | **KRAS CV** | **Dimensiune** | **Predicție** |
+|:---------------|:-----------------:|:------------------------:|:---------:|:---------:|:------:|:---------:|:-----------:|:--------------:|:-------------:|
+| **`lr`**       | **0.685 ± 0.093** |   0.60 \[0.26, 0.93\]    |   0.57    |   0.74    |  0.47  |   0.223   |    0.358    |     1.4 KB     |    0.01 ms    |
+| `lr_smote`     |   0.681 ± 0.087   |   0.62 \[0.26, 0.97\]    |   0.57    |   0.83    |  0.53  |   0.212   |    0.381    |     4.8 KB     |    0.01 ms    |
+| `bagging_lr`   |   0.674 ± 0.099   |   0.65 \[0.31, 0.93\]    |   0.71    |   0.57    |  0.45  |   0.206   |    0.381    |     47 KB      |    0.84 ms    |
+| `voting`       |   0.662 ± 0.097   |   0.59 \[0.22, 0.94\]    |   0.57    |   0.57    |  0.38  |   0.188   |    0.359    |     392 KB     |    0.93 ms    |
+| `gb`           |   0.635 ± 0.094   |   0.47 \[0.17, 0.78\]    |   0.57    |   0.52    |  0.36  |   0.214   |    0.371    |     120 KB     |    0.01 ms    |
+| `rf`           |   0.627 ± 0.116   |   0.52 \[0.16, 0.86\]    |   0.57    |   0.43    |  0.33  |   0.225   |    0.405    |     350 KB     |    0.96 ms    |
+| `stacking`     |   0.517 ± 0.165   |   0.42 \[0.06, 0.80\]    |   0.86    |   0.00    |  0.33  |   0.183   |    0.619    |     173 KB     |    0.30 ms    |
+
+Îmbunătățirea 2: aceleași 11 intrări, clasificatori diferiți. Dimensiunea este a modelului EGFR serializat, predicția este timpul pe pacient (fără extragerea trăsăturilor, 0.14 s).
+
+</div>
+
+<figure id="fig:s4_models">
+<img src="figures/stage4_models.png" />
+<figcaption>Îmbunătățirea 2: AUC pe fold-uri (cutie), media CV (romb) și AUC pe test (cerc); linia verde este V1 din etapa 3</figcaption>
+</figure>
+
+**Rezultate:**
+
+- **Niciun ansamblu nu depășește regresia logistică.** Modelele liniare (lr, lr_smote, bagging_lr) au CV 0.67–0.69, iar modelele cu arbori sunt mai slabe (0.63–0.64). Cu 116 pacienți și o relație aproape monotonă între trăsături și mutație (tumoră mai mică și mai puțin solidă înseamnă mai probabil EGFR+), arborii nu au interacțiuni utile de învățat și doar adaugă varianță.
+
+- **Stacking-ul supra-antrenează** (CV 0.52 ± 0.17): meta-modelul are prea puține predicții out-of-fold (aproximativ 30 pe fold intern) ca să învețe ponderi stabile. AUC-ul său de 0.62 la KRAS este singurul peste 0.5 din tot proiectul, dar nu se confirmă pe test (0.44), deci îl considerăm zgomot.
+
+- **SMOTE** dă practic același AUC ca ponderile de clasă (0.681 față de 0.685, sub deviația între fold-uri), dar pe test are specificitatea mai bună (0.83 față de 0.74), F1 0.53 și un Brier mai mic. Diferența vine din pragul Youden, nu din ordonarea pacienților.
+
+- Ansamblurile au Brier mai mic (0.18–0.21), adică probabilități mai bine calibrate (mai apropiate de prevalența de 21%), dar asta nu le face mai bune la separarea pacienților.
+
+**Dimensiune și viteză.** Regresia logistică are 1.4 KB și 0.01 ms pe pacient. Pădurea aleatoare și ansamblul voting au 350–390 KB (de 250 de ori mai mari) și sunt de 70 de ori mai lente la predicție. În toate cazurile, timpul total rămâne dominat de extragerea trăsăturilor (0.14 s).
+
+**Transparență.** Regresia logistică și varianta cu SMOTE se explică direct prin cei 11 coeficienți. Bagging-ul este media a 50 de modele liniare, deci tot liniar, dar coeficienții nu mai sunt expuși direct. Pădurea, boosting-ul, voting-ul și stacking-ul pot fi explicate doar indirect, prin SHAP sau importanța prin permutare.
+
+**Concluzie.** Păstrăm regresia logistică (`lr`): este cea mai bună în CV, cea mai mică, cea mai rapidă și cea mai transparentă. Îmbunătățirea 2 confirmă că, pe acest set, limitarea vine din date, nu din clasificator.
+
 # Concluzii și posibile îmbunătățiri
 
 Am construit un flux complet de la datele publice brute (DICOM) la modele antrenate: selecția a 119 pacienți din NSCLC Radiogenomics, conversia și decuparea tumorilor în NIfTI, analiza exploratorie și trei variante de modele cu abordări diferite. Pe acest set mic, modelul simplu cu 7 trăsături interpretabile este cel mai bun pentru EGFR (AUC 0.72), iar CNN-ul 3D antrenat de la zero, deși cel mai flexibil, suferă cel mai mult din cauza numărului mic de exemple. Niciun rezultat nu este încă semnificativ statistic.

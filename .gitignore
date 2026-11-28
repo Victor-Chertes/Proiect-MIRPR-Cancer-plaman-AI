@@ -10,4 +10,10 @@ software-solution/ml/data/tmp/
 *.log
 *.7z
 software-solution/ml/weights/
+<<<<<<< HEAD
 documentation/build/
+=======
+
+# Latex build files
+build/
+>>>>>>> 6f01f0c453cef85bfff005c63432e332d9336657
