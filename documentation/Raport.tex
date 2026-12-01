@@ -782,12 +782,16 @@ Cu 28 de trăsături și doar 116 pacienți de antrenare, riscul de supra-antren
     \item \texttt{v1+grup}: selecție pe baza cunoștințelor din domeniu, adăugând la V1 câte un singur grup de trăsături noi.
 \end{itemize}
 
+\textcolor{green}{C e parametrul de regularizare, asa-i? daca da, ar fi bine sa fie detaliat acest aspect.}
+
 \begin{table}[htbp]
 \centering
 \scriptsize
 \begin{tabular}{lcccccc}
 \toprule
-\textbf{Variantă} & \textbf{Intrări} & \textbf{EGFR CV 5$\times$5} & \textbf{EGFR test [IÎ 95\%]} & \textbf{Sens.} & \textbf{Spec.} & \textbf{KRAS CV} \\
+\textbf{Variantă} & \textbf{Intrări
+\textcolor{green}{as zice nr de atribute (features); "intrari" poate fi confundat cu imagini/pacienti} 
+} & \textbf{EGFR CV 5$\times$5} & \textbf{EGFR test [IÎ 95\%]} & \textbf{Sens.} & \textbf{Spec.} & \textbf{KRAS CV} \\
 \midrule
 V1 etapa 3 (\texttt{base7}) & 9 & 0.642 $\pm$ 0.126 & 0.60 [0.27, 0.92] & 0.57 & 0.61 & 0.392 \\
 \midrule
@@ -809,7 +813,9 @@ V1 etapa 3 (\texttt{base7}) & 9 & 0.642 $\pm$ 0.126 & 0.60 [0.27, 0.92] & 0.57 &
 
 \begin{figure}[htbp]
     \centerline{\includegraphics[width=\textwidth]{figures/stage4_features.png}}
-    \caption{Îmbunătățirea 1: distribuția AUC pe cele 25 de fold-uri (cutie), media (romb) și AUC pe test (cerc); linia verde este V1 din etapa 3}
+    \caption{Îmbunătățirea 1: distribuția AUC pe cele 25 de fold-uri (cutie), media (romb) și AUC pe test (cerc); linia verde este V1 din etapa 3
+	\textcolor{green}{sa adaugati si imaginea aceasta in repo}
+	}
     \label{fig:s4_features}
 \end{figure}
 
