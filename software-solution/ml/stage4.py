@@ -34,7 +34,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import SimpleITK as sitk
-from scipy import ndimage, stats
 from sklearn.decomposition import PCA
 from sklearn.feature_selection import SelectKBest, mutual_info_classif
 from sklearn.linear_model import LogisticRegression
@@ -44,6 +43,7 @@ from sklearn.model_selection import (GridSearchCV, RepeatedStratifiedKFold, Stra
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
+from tumor_features import features_from_arrays
 from stage3 import LABELS, SEED, CV_FOLDS, CV_REPEATS, load_dataset, metrics, split, youden
 
 ML = Path(__file__).parent
@@ -53,40 +53,7 @@ FEATURES = OUT / "features.csv"
 BASE7 = ["volume_ml", "diameter_mm", "compactness", "hu_mean", "hu_std", "solid_fraction",
          "ground_glass_fraction"]
 CLINICAL = ["age", "sex_m"]
-GLCM_LEVELS = 16
-HU_RANGE = (-1000, 400)
-RING_MM = 5
-
-
 # ---------------------------------------------------------------- features
-
-def _glcm(q: np.ndarray, mask: np.ndarray) -> dict:
-    """3D grey-level co-occurrence matrix (13 directions, distance 1), averaged features."""
-    n = GLCM_LEVELS
-    i, j = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
-    offsets = [(dz, dy, dx) for dz in (-1, 0, 1) for dy in (-1, 0, 1) for dx in (-1, 0, 1)
-               if (dz, dy, dx) > (0, 0, 0)]
-    out = {k: [] for k in ("contrast", "dissimilarity", "homogeneity", "energy", "entropy",
-                           "correlation")}
-    for off in offsets:
-        src = tuple(slice(max(0, -d), q.shape[a] - max(0, d)) for a, d in enumerate(off))
-        dst = tuple(slice(max(0, d), q.shape[a] - max(0, -d)) for a, d in enumerate(off))
-        both = mask[src] & mask[dst]
-        if not both.any():
-            continue
-        counts = np.bincount(q[src][both] * n + q[dst][both], minlength=n * n).reshape(n, n)
-        p = counts + counts.T
-        p = p / p.sum()
-        mu = (i * p).sum()
-        var = (((i - mu) ** 2) * p).sum()
-        out["contrast"].append((((i - j) ** 2) * p).sum())
-        out["dissimilarity"].append((np.abs(i - j) * p).sum())
-        out["homogeneity"].append((p / (1 + (i - j) ** 2)).sum())
-        out["energy"].append((p ** 2).sum())
-        out["entropy"].append(-(p[p > 0] * np.log2(p[p > 0])).sum())
-        out["correlation"].append((((i - mu) * (j - mu) * p).sum() / var) if var > 0 else 1.0)
-    return {f"glcm_{k}": float(np.mean(v)) for k, v in out.items()}
-
 
 def load_crop(pid: str) -> tuple[np.ndarray, np.ndarray]:
     ct = sitk.GetArrayFromImage(sitk.ReadImage(str(DATA / "crops" / f"{pid}_ct.nii.gz")))
@@ -96,66 +63,6 @@ def load_crop(pid: str) -> tuple[np.ndarray, np.ndarray]:
 
 def extended_features(pid: str) -> dict:
     return features_from_arrays(*load_crop(pid))
-
-
-def features_from_arrays(ct: np.ndarray, mask: np.ndarray) -> dict:
-    """V1's 7 features plus 21 new ones, all computed on the 1 mm isotropic crop."""
-    hu = ct[mask].astype(float)
-    volume = mask.sum()
-    border = mask & ~ndimage.binary_erosion(mask)
-    coords = np.argwhere(mask).astype(float)
-    extent = np.ptp(coords, axis=0) + 1
-
-    # V1 (stage 2/3), unchanged
-    f = {
-        "volume_ml": volume / 1000,
-        "diameter_mm": extent.max(),
-        "compactness": volume / max(border.sum(), 1),
-        "hu_mean": hu.mean(),
-        "hu_std": hu.std(),
-        "solid_fraction": (hu > -300).mean(),
-        "ground_glass_fraction": ((hu > -800) & (hu <= -300)).mean(),
-    }
-
-    # shape: surface from exposed voxel faces, principal axes from the voxel coordinates
-    padded = np.pad(mask, 1).astype(np.int8)
-    area = sum(np.abs(np.diff(padded, axis=a)).sum() for a in range(3))
-    eig = np.sort(np.linalg.eigvalsh(np.cov(coords.T)))[::-1] if volume > 3 else np.ones(3)
-    eig = np.clip(eig, 1e-6, None)
-    f.update({
-        "surface_cm2": area / 100,
-        "sphericity": np.pi ** (1 / 3) * (6 * volume) ** (2 / 3) / area,
-        "elongation": np.sqrt(eig[1] / eig[0]),
-        "flatness": np.sqrt(eig[2] / eig[0]),
-    })
-
-    # first-order intensity
-    hist = np.histogram(np.clip(hu, *HU_RANGE), bins=GLCM_LEVELS, range=HU_RANGE)[0] / len(hu)
-    f.update({
-        "hu_p10": np.percentile(hu, 10),
-        "hu_p50": np.percentile(hu, 50),
-        "hu_p90": np.percentile(hu, 90),
-        "hu_skewness": stats.skew(hu),
-        "hu_kurtosis": stats.kurtosis(hu),
-        "hu_entropy": -(hist[hist > 0] * np.log2(hist[hist > 0])).sum(),
-    })
-
-    # texture
-    q = ((np.clip(ct, *HU_RANGE) - HU_RANGE[0]) / (HU_RANGE[1] - HU_RANGE[0]) * GLCM_LEVELS)
-    q = np.clip(q.astype(np.int64), 0, GLCM_LEVELS - 1)
-    f.update(_glcm(q, mask))
-
-    # peritumoral ring and margin sharpness
-    ring = ndimage.binary_dilation(mask, iterations=RING_MM) & ~mask
-    grad = ndimage.gaussian_gradient_magnitude(ct, sigma=1.0)
-    f.update({
-        "ring_hu_mean": ct[ring].mean(),
-        "ring_hu_std": ct[ring].std(),
-        "ring_solid_fraction": (ct[ring] > -300).mean(),
-        "margin_gradient": grad[border].mean(),
-        "margin_gradient_std": grad[border].std(),
-    })
-    return {k: float(v) for k, v in f.items()}
 
 
 def feature_table(ids) -> pd.DataFrame:

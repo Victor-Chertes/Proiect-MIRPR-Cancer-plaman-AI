@@ -333,6 +333,19 @@ h1, h2, h3, p { margin: 0; }
 .meter-threshold { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
 .disclaimer { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .warn { font-size: 13px; color: var(--warn); }
+
+/* Model details: measurements, explanation, validation */
+.details { display: grid; gap: 8px; margin-top: 6px; }
+.details h4 { margin: 6px 0 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.fields.compact { gap: 4px 16px; }
+.contrib { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.contrib li { display: grid; grid-template-columns: minmax(0, 1.4fr) 1fr 48px; align-items: center; gap: 8px; }
+.contrib li .mono { text-align: right; }
+.contrib-track { position: relative; height: 8px; background: var(--line); border-radius: 2px; }
+.contrib-track::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--ink); }
+.contrib-bar { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+.contrib-bar.up { left: 50%; background: var(--pos); }
+.contrib-bar.down { right: 50%; background: var(--neg); }
 .export { display: flex; gap: 8px; width: 100%; }
 .export .btn { flex: 1; }
 .btn .spinner { width: 13px; height: 13px; margin-right: 8px; vertical-align: -2px; }

@@ -1,0 +1,46 @@
+{
+  "name": "egfr-lr-v1margin",
+  "label": "egfr",
+  "trained": "2026-12-13",
+  "sklearn": "1.9.1",
+  "features": [
+    "volume_ml",
+    "diameter_mm",
+    "compactness",
+    "hu_mean",
+    "hu_std",
+    "solid_fraction",
+    "ground_glass_fraction",
+    "margin_gradient",
+    "margin_gradient_std",
+    "age",
+    "sex_m"
+  ],
+  "C": 10.0,
+  "threshold": 0.36147619800016945,
+  "patients": 142,
+  "positives": 30,
+  "evaluation": {
+    "cv_auc_mean": 0.6845981554677205,
+    "cv_auc_std": 0.09287935206924781,
+    "test_auc": 0.6024844720496894,
+    "test_auc_ci95": [
+      0.2568301414768806,
+      0.9305555555555555
+    ],
+    "source": "results/stage4/models/lr/metrics.json (fit on the training part only)"
+  },
+  "feature_means": {
+    "volume_ml": 27.835415492957747,
+    "diameter_mm": 43.105633802816904,
+    "compactness": 3.5205190366268737,
+    "hu_mean": -286.4834114996197,
+    "hu_std": 265.3832184755704,
+    "solid_fraction": 0.5521768097466967,
+    "ground_glass_fraction": 0.38282079746484876,
+    "margin_gradient": 131.96781123523982,
+    "margin_gradient_std": 66.2306983974618,
+    "age": 68.14084507042253,
+    "sex_m": 0.6901408450704225
+  }
+}

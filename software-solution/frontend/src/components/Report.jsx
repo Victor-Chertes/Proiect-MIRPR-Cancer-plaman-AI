@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { ACCEPT, SEXES, clinicalProblem, formatPercent, formatSize, validate } from '../format.js'
+import { ACCEPT, SEXES, clinicalProblem, formatNumber, formatPercent, formatSize, scanProblem, validate } from '../format.js'
 
 const KIND = { volume: 'Volum CT 3D (NIfTI)', dicom: 'CT (DICOM)', image: 'Felie CT 2D' }
 const DISCLAIMER = 'Rezultat orientativ, generat automat. Nu înlocuiește biopsia și trebuie interpretat de un medic specialist.'
@@ -7,7 +7,7 @@ const DISCLAIMER = 'Rezultat orientativ, generat automat. Nu înlocuiește biops
 export default function Report({ scan, patient, onPatient, status, result, error, onAnalyze, onReplace }) {
   const input = useRef(null)
   const busy = status === 'loading'
-  const problem = clinicalProblem(patient)
+  const problem = scanProblem(scan) || clinicalProblem(patient)
   const stale =
     result && (String(result.patient.age) !== patient.age || result.patient.sex !== patient.sex || result.patientId !== patient.id)
   const set = (field) => (e) => onPatient({ ...patient, [field]: e.target.value })
@@ -93,6 +93,7 @@ export default function Report({ scan, patient, onPatient, status, result, error
                 </li>
               ))}
             </ul>
+            <Details result={result} />
             {stale && <p className="warn">Datele clinice s-au modificat. Rulați din nou analiza.</p>}
             <p className="disclaimer">{DISCLAIMER}</p>
           </>
@@ -143,6 +144,60 @@ export default function Report({ scan, patient, onPatient, status, result, error
   )
 }
 
+const MEASUREMENTS = [
+  ['volume_ml', 'Volum tumoră', (v) => `${formatNumber(v, 2)} ml`],
+  ['diameter_mm', 'Diametru maxim', (v) => `${formatNumber(v, 0)} mm`],
+  ['hu_mean', 'Densitate medie', (v) => `${formatNumber(v, 0)} HU`],
+  ['solid_fraction', 'Componentă solidă', formatPercent],
+  ['ground_glass_fraction', 'Sticlă mată', formatPercent],
+]
+
+// Measurements on the segmented tumor, what pushed the score up or down, and how
+// well the model did in validation (so the number is read with the right confidence).
+function Details({ result }) {
+  const { measurements, explanation, performance } = result
+  const max = Math.max(...explanation.map((e) => Math.abs(e.contribution)), 1e-6)
+  return (
+    <div className="details">
+      <h4>Măsurători pe tumoră</h4>
+      <dl className="fields compact">
+        {MEASUREMENTS.map(([key, label, fmt]) => (
+          <div key={key}>
+            <dt>{label}</dt>
+            <dd className="mono">{fmt(measurements[key])}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <h4>De ce acest scor</h4>
+      <ul className="contrib">
+        {explanation.map((e) => (
+          <li key={e.group}>
+            <span>{e.group}</span>
+            <span className="contrib-track">
+              <span
+                className={`contrib-bar ${e.contribution > 0 ? 'up' : 'down'}`}
+                style={{ width: `${(Math.abs(e.contribution) / max) * 50}%` }}
+              />
+            </span>
+            <span className="mono">{e.contribution > 0 ? '+' : '−'}{formatNumber(Math.abs(e.contribution), 2)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="disclaimer">
+        Contribuția la log-odds față de un pacient mediu din setul de antrenare: spre dreapta crește
+        probabilitatea EGFR+, spre stânga o scade.
+      </p>
+
+      <p className="disclaimer">
+        Model validat pe {performance.patients} pacienți (NSCLC Radiogenomics): AUC {formatNumber(performance.cv_auc, 2)} ±{' '}
+        {formatNumber(performance.cv_auc_std, 2)} în validare încrucișată 5×5, AUC {formatNumber(performance.test_auc, 2)} pe
+        setul de test. Durata analizei: {formatNumber(result.seconds, 1)} s.
+      </p>
+    </div>
+  )
+}
+
 function downloadJson(result, scan) {
   const report = {
     generated: result.timestamp,
@@ -155,6 +210,9 @@ function downloadJson(result, scan) {
       spacing_mm: scan.volume?.spacing ?? null,
     },
     biomarkers: result.biomarkers,
+    measurements: result.measurements,
+    explanation: result.explanation,
+    performance: result.performance,
     disclaimer: DISCLAIMER,
   }
   const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }))

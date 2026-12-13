@@ -58,7 +58,9 @@ export default function App() {
       if (mask.dims.join() !== scan.volume.dims.join()) {
         throw new Error(`Masca are dimensiunile ${mask.dims.join('×')}, volumul ${scan.volume.dims.join('×')}.`)
       }
-      setScan((s) => ({ ...s, mask: mask.data, maskName: file.name }))
+      setScan((s) => ({ ...s, mask: mask.data, maskFile: file }))
+      setResult(null)
+      setStatus('idle')
     } catch (e) {
       setScanError(e.message)
     }
@@ -68,7 +70,7 @@ export default function App() {
     setStatus('loading')
     setError('')
     try {
-      const data = await predict(scan.file, patient)
+      const data = await predict(scan.file, scan.maskFile, patient)
       const entry = { ...data, patientId: patient.id, thumb: scan.url, id: crypto.randomUUID() }
       setResult(entry)
       setStatus('done')
@@ -83,7 +85,7 @@ export default function App() {
     <div className="app">
       <header className="bar">
         <span className="bar-title">Biopsie virtuală · cancer pulmonar</span>
-        <span className="bar-note">Model provizoriu · rezultatele sunt simulate</span>
+        <span className="bar-note">{result ? `Model ${result.model}` : 'Regresie logistică pe trăsături radiomice'}</span>
       </header>
 
       <main className="workspace">

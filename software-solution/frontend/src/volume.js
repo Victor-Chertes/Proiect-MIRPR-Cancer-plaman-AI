@@ -155,7 +155,10 @@ export function demoCase() {
 
   const volume = withRange({ dims: [nx, ny, nz], spacing: [1.5, 1.5, 2.5], data, slope: 1, inter: 0 })
   const file = new File([writeNifti(volume)], 'caz-demo.nii', { type: 'application/octet-stream' })
-  return { file, volume, mask, focus: tumor }
+  const maskFile = new File([writeNifti({ ...volume, data: Int16Array.from(mask) })], 'caz-demo-masca.nii', {
+    type: 'application/octet-stream',
+  })
+  return { file, volume, mask, maskFile, focus: tumor }
 }
 
 export const PLANES = {

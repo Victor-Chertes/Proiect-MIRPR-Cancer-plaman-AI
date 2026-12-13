@@ -1,14 +1,15 @@
 # Detecția cancerului pulmonar din imagini CT
 
 Proiect MIRPR 2026–2027. „Biopsie virtuală”: aplicație web în care medicul încarcă o
-scanare CT a toracelui (volum NIfTI, DICOM sau o felie 2D) împreună cu vârsta și sexul
-pacientului, iar un model AI estimează probabilitatea ca tumora să exprime fiecare
-biomarker (EGFR, ALK, KRAS, PD-L1). Problema este de clasificare multi-label.
+scanare CT a toracelui (volum NIfTI) și segmentarea tumorii, împreună cu vârsta și sexul
+pacientului, iar un model AI estimează probabilitatea ca tumora să aibă mutația EGFR.
 
-> **Etapa 1 (flow-ul de bază):** fluxul încărcare → analiză → rezultat funcționează cap
-> la cap. Predicția este hard-codată în `software-solution/backend/model.py`
-> (`predict(volum, vârstă, sex)`) și va fi înlocuită cu modelul antrenat în etapele
-> următoare, fără alte modificări în API sau interfață.
+> **Etapa 5 (model integrat):** aplicația folosește cel mai bun model din etapa 4:
+> regresie logistică pe 9 trăsături ale tumorii (dimensiune, densitate, claritatea
+> marginii) + vârstă și sex, AUC 0.68 ± 0.09 în validare încrucișată 5×5.
+> Modelul este reantrenat pe toți cei 142 de pacienți cu EGFR cunoscut de
+> `software-solution/ml/export_model.py` și salvat în `software-solution/backend/models/`.
+> KRAS nu este afișat: modelul de etapa 4 este sub nivelul șansei (AUC 0.36).
 
 ## Funcționalități
 
@@ -18,7 +19,9 @@ biomarker (EGFR, ALK, KRAS, PD-L1). Problema este de clasificare multi-label.
 - vizualizare volum: planuri axial / coronal / sagital, navigare prin felii (slider sau
   rotița mouse-ului), ferestre pulmonar / mediastin, suprapunerea măștii de segmentare
   (încărcată ca NIfTI separat);
-- rezultate per biomarker: probabilitate, prag de decizie, pozitiv/negativ;
+- rezultat EGFR: probabilitate, prag de decizie (Youden), pozitiv/negativ;
+- măsurători pe tumoră (volum, diametru, densitate, componentă solidă / sticlă mată) și
+  explicația scorului (contribuția fiecărui grup de trăsături);
 - export raport JSON și PDF (din dialogul de printare);
 - istoric al analizelor din sesiunea curentă.
 
@@ -33,7 +36,7 @@ biomarker (EGFR, ALK, KRAS, PD-L1). Problema este de clasificare multi-label.
 ```
 ┌──────────────┐  POST /api/predict   ┌──────────────┐        ┌──────────────────┐
 │ React (Vite) │ ───────────────────▶ │ Flask API    │ ─────▶ │ model.predict()  │
-│ CT + vârstă, sex│ ◀─────────────────── │ validation   │ ◀───── │ (mock deocamdată)   │
+│ CT + vârstă, sex│ ◀─────────────────── │ validation   │ ◀───── │ regresie logistică │
 └──────────────┘  {biomarkers[]}    └──────────────┘        └──────────────────┘
 ```
 
@@ -41,7 +44,8 @@ biomarker (EGFR, ALK, KRAS, PD-L1). Problema este de clasificare multi-label.
 
 ```
 software-solution/
-  backend/    API Flask (app.py) și modelul provizoriu (model.py)
+  backend/    API Flask (app.py), inferența (model.py), modelul exportat (models/)
+  ml/         date, antrenare, trăsături comune (tumor_features.py)
   frontend/   aplicația React (Vite)
 documentation/  raport și slide-uri (etapele următoare)
 ```
@@ -74,6 +78,6 @@ http://127.0.0.1:5000 (Flask servește și interfața).
 | Metodă | Rută           | Corp cerere                  | Răspuns |
 | :----- | :------------- | :--------------------------- | :------- |
 | GET    | `/api/health`  |                              | `{ status, model }` |
-| POST   | `/api/predict` | `multipart/form-data`: `scan` (NIfTI/DICOM/imagine, ≤ 200 MB), `age` (0–120), `sex` (`M`/`F`) | `{ biomarkers, patient, model, filename, timestamp }` |
+| POST   | `/api/predict` | `multipart/form-data`: `scan` (volum CT NIfTI, ≤ 200 MB), `mask` (segmentarea tumorii, NIfTI pe aceeași grilă), `age` (0–120), `sex` (`M`/`F`) | `{ biomarkers, explanation, measurements, performance, patient, model, filename, mask, timestamp }` |
 
 `biomarkers` este o listă de `{ name, description, probability, threshold, positive }`.

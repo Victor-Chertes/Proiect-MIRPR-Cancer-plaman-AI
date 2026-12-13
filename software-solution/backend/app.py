@@ -7,8 +7,6 @@ from flask import Flask, jsonify, request, send_from_directory
 
 import model
 
-# 2D slices, NIfTI volumes (.nii / .nii.gz) and DICOM files.
-ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp", "nii", "gz", "dcm"}
 SEXES = {"M", "F"}
 MAX_UPLOAD_MB = 200
 FRONTEND_DIST = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
@@ -17,11 +15,8 @@ app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
 
 
-def allowed(filename: str) -> bool:
-    name = filename.lower()
-    if name.endswith(".gz"):
-        return name.endswith(".nii.gz")
-    return "." in name and name.rsplit(".", 1)[1] in ALLOWED_EXTENSIONS
+def is_nifti(filename: str) -> bool:
+    return filename.lower().endswith((".nii", ".nii.gz"))
 
 
 def parse_age(value):
@@ -39,11 +34,13 @@ def health():
 
 @app.post("/api/predict")
 def predict():
-    file = request.files.get("scan")
+    file, mask = request.files.get("scan"), request.files.get("mask")
     if file is None or file.filename == "":
         return jsonify(error="Nu a fost încărcată nicio scanare."), 400
-    if not allowed(file.filename):
-        return jsonify(error="Format de fișier neacceptat."), 415
+    if mask is None or mask.filename == "":
+        return jsonify(error="Modelul are nevoie de masca tumorii (segmentarea)."), 400
+    if not (is_nifti(file.filename) and is_nifti(mask.filename)):
+        return jsonify(error="Volumul și masca trebuie să fie NIfTI (.nii sau .nii.gz)."), 415
 
     age = parse_age(request.form.get("age"))
     if age is None:
@@ -52,13 +49,17 @@ def predict():
     if sex not in SEXES:
         return jsonify(error="Sexul trebuie să fie M sau F."), 400
 
-    data = file.read()
-    if not data:
+    data, mask_data = file.read(), mask.read()
+    if not data or not mask_data:
         return jsonify(error="Fișierul încărcat este gol."), 400
 
-    result = model.predict(data, age, sex)
+    try:
+        result = model.predict(data, file.filename, mask_data, mask.filename, age, sex)
+    except model.InvalidScan as e:
+        return jsonify(error=str(e)), 422
     return jsonify(
         filename=file.filename,
+        mask=mask.filename,
         patient={"age": age, "sex": sex},
         timestamp=datetime.now(timezone.utc).isoformat(),
         **result,

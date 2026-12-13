@@ -34,6 +34,16 @@ export function validate(file) {
   return ''
 }
 
+// The model needs a 3D CT volume and the tumor segmentation on the same grid.
+export function scanProblem(scan) {
+  if (!scan) return ''
+  if (scan.kind !== 'volume') return 'Modelul analizează volume CT 3D (NIfTI). Încărcați volumul și masca tumorii.'
+  if (!scan.maskFile) return 'Încărcați masca tumorii (butonul „Încarcă mască” de deasupra imaginii).'
+  return ''
+}
+
+export const formatNumber = (v, digits = 1) => v.toLocaleString('ro-RO', { maximumFractionDigits: digits })
+
 // Age and sex are required inputs of the model.
 export function clinicalProblem({ age, sex }) {
   if (age === '') return 'Introduceți vârsta pacientului.'

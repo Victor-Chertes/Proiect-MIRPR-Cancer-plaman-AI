@@ -33,8 +33,9 @@ import SimpleITK as sitk
 from idc_index import IDCClient
 from scipy import ndimage
 
+from tumor_features import CROP_MM, crop_around_tumor, resample_iso
+
 ROOT = Path(__file__).parent / "data"
-CROP_MM = 96
 CLINICAL = "nsclc_radiogenomics_clinical"
 # AI PET masks rejected after visual review of every --extend crop (eda3_qa.png)
 QA_REJECTED = {
@@ -164,27 +165,6 @@ def around_tumor(ct: sitk.Image, mask: sitk.Image, margin_mm: float):
     size = [int(v) for v in high - low]
     index = [int(v) for v in low]
     return sitk.RegionOfInterest(ct, size, index), sitk.RegionOfInterest(mask, size, index)
-
-
-def resample_iso(image: sitk.Image, interp, default: float) -> sitk.Image:
-    spacing = image.GetSpacing()
-    size = [int(round(n * s)) for n, s in zip(image.GetSize(), spacing)]
-    return sitk.Resample(
-        image, size, sitk.Transform(), interp, image.GetOrigin(), (1.0, 1.0, 1.0),
-        image.GetDirection(), default, image.GetPixelID(),
-    )
-
-
-def crop_around_tumor(ct: sitk.Image, mask: sitk.Image):
-    arr_ct = sitk.GetArrayFromImage(ct)
-    arr_m = sitk.GetArrayFromImage(mask)
-    centre = np.round(np.argwhere(arr_m > 0).mean(axis=0)).astype(int)
-    half = CROP_MM // 2
-    pad = [(half, half)] * 3
-    arr_ct = np.pad(arr_ct, pad, constant_values=-1024)
-    arr_m = np.pad(arr_m, pad, constant_values=0)
-    sl = tuple(slice(c, c + CROP_MM) for c in centre)
-    return arr_ct[sl].astype(np.int16), arr_m[sl].astype(np.uint8)
 
 
 def save_nifti(arr: np.ndarray, path: Path) -> None:

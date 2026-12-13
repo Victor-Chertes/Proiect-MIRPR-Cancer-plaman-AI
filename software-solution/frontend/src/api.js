@@ -1,9 +1,10 @@
 // Thin client for the Flask backend. In development Vite proxies /api to it.
 const API_BASE = import.meta.env.VITE_API_URL ?? ''
 
-export async function predict(file, { age, sex }) {
+export async function predict(file, mask, { age, sex }) {
   const body = new FormData()
   body.append('scan', file)
+  body.append('mask', mask)
   body.append('age', String(age))
   body.append('sex', sex)
 
